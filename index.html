@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Clinical Rounds: Acid-Base Detective</title>
+    <script src="https://polyfill.io/v3/polyfill.min.js?features=es6"></script>
+    <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <style>
+        :root {
+            --monitor-bg: #000000;
+            --monitor-text: #33ff00;
+            --alert: #ff3333;
+            --panel-bg: #1a1a1a;
+            --text-light: #e0e0e0;
+            --btn-primary: #007acc;
+        }
+
+        body {
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            background-color: #2c3e50;
+            color: var(--text-light);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        h1, h2 { text-align: center; color: #fff; }
+        
+        .game-container {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            max-width: 1200px;
+            width: 100%;
+        }
+
+        /* LEFT COLUMN: PATIENT MONITOR */
+        .monitor-frame {
+            background: #333;
+            padding: 15px;
+            border-radius: 15px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+        }
+
+        .monitor-screen {
+            background-color: var(--monitor-bg);
+            color: var(--monitor-text);
+            font-family: 'Courier New', Courier, monospace;
+            padding: 20px;
+            border-radius: 5px;
+            border: 2px solid #555;
+            position: relative;
+            min-height: 300px;
+        }
+
+        .monitor-screen::before {
+            content: "🔴 LIVE";
+            position: absolute;
+            top: 10px;
+            right: 15px;
+            color: var(--alert);
+            font-size: 0.8rem;
+            animation: blink 2s infinite;
+        }
+
+        @keyframes blink { 0% { opacity: 1; } 50% { opacity: 0.3; } 100% { opacity: 1; } }
+
+        .vitals-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+            margin-top: 20px;
+        }
+
+        .vital-box {
+            border: 1px solid #333;
+            padding: 10px;
+            text-align: center;
+        }
+        .vital-label { font-size: 0.8rem; color: #aaa; display: block; }
+        .vital-value { font-size: 1.8rem; font-weight: bold; }
+        .unit { font-size: 0.9rem; }
+
+        /* RIGHT COLUMN: CONTROLS & TOOLS */
+        .controls-panel {
+            background: var(--panel-bg);
+            padding: 20px;
+            border-radius: 10px;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        .tools-section {
+            background: #2a2a2a;
+            padding: 15px;
+            border-radius: 5px;
+            font-size: 0.9rem;
+        }
+
+        button {
+            padding: 12px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-weight: bold;
+            font-size: 1rem;
+            transition: 0.2s;
+        }
+
+        .btn-new { background-color: var(--btn-primary); color: white; width: 100%; margin-bottom: 10px;}
+        .btn-new:hover { background-color: #005f9e; }
+        
+        .btn-guess { background-color: #27ae60; color: white; width: 100%; margin-top: 10px;}
+        .btn-guess:hover { background-color: #219150; }
+
+        select {
+            width: 100%;
+            padding: 10px;
+            background: #333;
+            color: white;
+            border: 1px solid #555;
+            border-radius: 5px;
+            margin-bottom: 10px;
+        }
+
+        /* FEEDBACK AREA */
+        #feedback-area {
+            grid-column: 1 / -1;
+            background: #ecf0f1;
+            color: #2c3e50;
+            padding: 20px;
+            border-radius: 10px;
+            min-height: 100px;
+            display: none; /* Hidden by default */
+        }
+
+        .feedback-header { font-weight: bold; font-size: 1.2rem; margin-bottom: 10px; }
+        .correct { border-left: 5px solid #27ae60; }
+        .incorrect { border-left: 5px solid #c0392b; }
+
+        /* EQUATION CHEAT SHEET */
+        .cheat-sheet {
+            grid-column: 1 / -1;
+            background: #fff;
+            color: #333;
+            padding: 20px;
+            border-radius: 10px;
+            margin-top: 20px;
+        }
+        
+        .cheat-sheet h3 { color: #2c3e50; border-bottom: 2px solid #ddd; padding-bottom: 5px;}
+        
+        .equation-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 20px;
+            justify-content: space-around;
+        }
+
+        .eq-card {
+            background: #f9f9f9;
+            padding: 10px;
+            border-radius: 8px;
+            border: 1px solid #eee;
+            flex: 1;
+            min-width: 250px;
+        }
+
+        /* Canvas for Gamblegram */
+        #gamblegram {
+            width: 100%;
+            height: 150px;
+            background: #000;
+            margin-top: 10px;
+            border: 1px solid #333;
+        }
+    </style>
+</head>
+<body>
+
+<h1>🧪 Clinical Rounds: Acid-Base Detective</h1>
+<p>Diagnose the patient. Watch out for "hidden" mixed disorders involving Albumin and the Delta Ratio.</p>
+
+<div class="game-container">
+
+    <div class="monitor-frame">
+        <div class="monitor-screen">
+            <div style="border-bottom: 1px dashed #555; padding-bottom:5px;">PATIENT ID: <span id="pt-id">LOADING...</span></div>
+            
+            <div class="vitals-grid">
+                <div class="vital-box">
+                    <span class="vital-label">pH</span>
+                    <span class="vital-value" id="disp-ph">--</span>
+                </div>
+                <div class="vital-box">
+                    <span class="vital-label">PaCO2</span>
+                    <span class="vital-value" id="disp-paco2">--</span>
+                    <span class="unit">mmHg</span>
+                </div>
+                <div class="vital-box">
+                    <span class="vital-label">HCO3-</span>
+                    <span class="vital-value" id="disp-hco3">--</span>
+                    <span class="unit">mEq/L</span>
+                </div>
+                <div class="vital-box">
+                    <span class="vital-label">Albumin</span>
+                    <span class="vital-value" id="disp-alb">--</span>
+                    <span class="unit">g/dL</span>
+                </div>
+                <div class="vital-box">
+                    <span class="vital-label">Na+</span>
+                    <span class="vital-value" id="disp-na">--</span>
+                    <span class="unit">mEq/L</span>
+                </div>
+                <div class="vital-box">
+                    <span class="vital-label">Cl-</span>
+                    <span class="vital-value" id="disp-cl">--</span>
+                    <span class="unit">mEq/L</span>
+                </div>
+            </div>
+            
+            <canvas id="gamblegram"></canvas>
+            <div style="text-align: center; font-size: 0.7rem; color: #777;">Gamblegram (Ion Balance)</div>
+        </div>
+    </div>
+
+    <div class="controls-panel">
+        <button class="btn-new" onclick="generateCase()">🏥 Admit New Patient</button>
+        
+        <div class="tools-section">
+            <strong>📋 Diagnosis Panel</strong>
+            <p style="font-size:0.8rem; margin:5px 0;">Select the PRIMARY disorder and any MIXED components.</p>
+            
+            <label>Primary Disturbance:</label>
+            <select id="primary-select">
+                <option value="none">-- Select --</option>
+                <option value="ma">Metabolic Acidosis</option>
+                <option value="malk">Metabolic Alkalosis</option>
+                <option value="ra">Respiratory Acidosis</option>
+                <option value="ralk">Respiratory Alkalosis</option>
+                <option value="normal">Normal / Compensated</option>
+            </select>
+
+            <label>Sub-Type / Mixed (Optional):</label>
+            <select id="secondary-select">
+                <option value="none">-- None / Pure --</option>
+                <option value="hagma">High Anion Gap</option>
+                <option value="nagma">Normal Anion Gap</option>
+                <option value="mixed_alk">Mixed w/ Met Alkalosis (High Delta Ratio)</option>
+                <option value="mixed_nagma">Mixed w/ NAGMA (Low Delta Ratio)</option>
+            </select>
+            
+            <button class="btn-guess" onclick="checkDiagnosis()">Submit Diagnosis</button>
+        </div>
+
+        <div class="tools-section" style="background:#222; border-left: 3px solid #007acc;">
+            <strong>🧮 Bedside Calc Tools</strong>
+            <div style="font-size: 0.8rem; margin-top:5px;">
+                Anion Gap: <span id="calc-ag">--</span><br>
+                Corr. AG (Albumin): <span id="calc-cag">--</span><br>
+                Delta Ratio: <span id="calc-delta">--</span>
+            </div>
+        </div>
+    </div>
+
+    <div id="feedback-area">
+        <div class="feedback-header" id="fb-header"></div>
+        <div id="fb-body"></div>
+    </div>
+
+    <div class="cheat-sheet">
+        <h3>📚 The Advanced Manual</h3>
+        <div class="equation-row">
+            <div class="eq-card">
+                <strong>1. Albumin Correction</strong>
+                <p>Hypoalbuminemia lowers the "Normal" Anion Gap, masking HAGMA.</p>
+                $$ AG_{corr} = AG_{calc} + 2.5 \times (4.0 - Alb) $$
+            </div>
+            <div class="eq-card">
+                <strong>2. The Delta Ratio ($\Delta / \Delta$)</strong>
+                <p>Used in HAGMA to find mixed disorders.</p>
+                $$ \Delta Ratio = \frac{AG_{corr} - 12}{24 - HCO_3^-} $$
+                <ul style="font-size: 0.8rem;">
+                    <li>< 0.4: Hyperchloremic (NAGMA)</li>
+                    <li>1 - 2: Pure HAGMA (Lactic/Keto)</li>
+                    <li>> 2: HAGMA + Metabolic Alkalosis (or Comp. Resp. Acidosis)</li>
+                </ul>
+            </div>
+            <div class="eq-card">
+                <strong>3. Why Bioengineers Care?</strong>
+                <p>Synthetic organs (Bio-kidneys) must replicate these complex ion exchanges. Sensors measuring pH alone fail to detect "Mixed" disorders where pH is normal but ion balance is dangerously skewed.</p>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<script>
+    // --- GAME LOGIC ---
+
+    let currentCase = {};
+
+    function randomInt(min, max) {
+        return Math.floor(Math.random() * (max - min + 1) ) + min;
+    }
+
+    function generateCase() {
+        // Reset UI
+        document.getElementById('feedback-area').style.display = 'none';
+        document.getElementById('primary-select').value = 'none';
+        document.getElementById('secondary-select').value = 'none';
+        
+        // Randomly select a scenario type
+        // 0: Normal
+        // 1: Simple HAGMA (e.g. DKA)
+        // 2: HAGMA + Met Alk (e.g. Vomiting + DKA) - The "Delta Ratio" case
+        // 3: Hypoalbuminemia masking HAGMA - The "Hidden" case
+        // 4: Respiratory Acidosis (e.g. COPD)
+        
+        const scenario = randomInt(1, 4); 
+        let ph, paco2, hco3, na, cl, alb, type, subtype;
+
+        // Baselines
+        const normalAlb = 4.0;
+        alb = 4.0;
+
+        switch(scenario) {
+            case 1: // Simple HAGMA
+                type = "ma";
+                subtype = "hagma";
+                paco2 = randomInt(28, 32); // Compensated
+                hco3 = randomInt(12, 16); // Low
+                ph = 7.25 + (Math.random() * 0.1); // Acidemic
+                // AG needs to be high. Normal AG=12. Gap = 140 - (Cl + HCO3).
+                // Target AG ~ 22. 
+                na = 140;
+                cl = 140 - hco3 - 22; // ~ 102
+                break;
+
+            case 2: // HAGMA + Met Alk (High Delta Ratio)
+                // HCO3 is higher than expected for the AG because of concurrent alkalosis
+                type = "ma"; // Still primarily acidosis usually, or mixed
+                subtype = "mixed_alk";
+                paco2 = 40; 
+                hco3 = 20; // Mildly low
+                ph = 7.40; // Normal pH! (The trick)
+                // Target AG = 30 (Massive gap).
+                na = 140;
+                cl = 140 - hco3 - 30; // 90 (Hypochloremia from vomiting)
+                break;
+
+            case 3: // Hidden HAGMA (Low Albumin)
+                type = "ma";
+                subtype = "hagma";
+                alb = 2.0; // Very low
+                paco2 = 30;
+                hco3 = 15;
+                ph = 7.32;
+                // Uncorrected AG looks normal (e.g. 11), but corrected is high.
+                // Normal AG is 12. If Alb is 2, "normal" for this patient is 12 - 2.5(2) = 7.
+                // Let's set AG to 14. 
+                // Corr AG = 14 + 2.5(2) = 19 (High).
+                na = 140; 
+                cl = 140 - hco3 - 14; // 111
+                break;
+
+            case 4: // Respiratory Acidosis
+                type = "ra";
+                subtype = "none";
+                paco2 = 60; // High
+                // Acute vs Chronic? Let's do Acute (HCO3 rises 1 for every 10 CO2)
+                // Expected HCO3 = 24 + 2 = 26.
+                hco3 = 26;
+                ph = 7.25; 
+                na = 140;
+                cl = 140 - hco3 - 12; // Normal AG
+                break;
+        }
+
+        // Add some noise
+        na += randomInt(-2, 2);
+        cl += randomInt(-2, 2);
+
+        currentCase = { ph, paco2, hco3, na, cl, alb, type, subtype, scenario };
+
+        // Update UI
+        document.getElementById('pt-id').innerText = "#" + Math.floor(Math.random()*9000 + 1000);
+        document.getElementById('disp-ph').innerText = ph.toFixed(2);
+        document.getElementById('disp-paco2').innerText = paco2;
+        document.getElementById('disp-hco3').innerText = hco3;
+        document.getElementById('disp-alb').innerText = alb.toFixed(1);
+        document.getElementById('disp-na').innerText = na;
+        document.getElementById('disp-cl').innerText = cl;
+
+        // Update Calculator previews (Auto-calc for the user to help them learn)
+        const ag = na - (cl + hco3);
+        const corrAg = ag + 2.5 * (4.0 - alb);
+        const deltaGap = corrAg - 12;
+        const deltaHco3 = 24 - hco3;
+        let deltaRatio = "--";
+        if(deltaHco3 > 0) deltaRatio = (deltaGap / deltaHco3).toFixed(1);
+
+        document.getElementById('calc-ag').innerText = ag.toFixed(1);
+        document.getElementById('calc-cag').innerText = corrAg.toFixed(1);
+        document.getElementById('calc-delta').innerText = deltaRatio;
+
+        drawGamblegram(na, cl, hco3, ag);
+    }
+
+    function checkDiagnosis() {
+        const pSel = document.getElementById('primary-select').value;
+        const sSel = document.getElementById('secondary-select').value;
+        
+        let correct = false;
+        let explanation = "";
+
+        // Logic check
+        if (pSel === currentCase.type) {
+            if (currentCase.subtype === 'none' || sSel === currentCase.subtype) {
+                correct = true;
+            } else if (currentCase.subtype === 'hagma' && sSel === 'hagma') {
+                correct = true; // Allow basic HAGMA for hidden case if they missed the albumin nuance but got the main point
+            }
+        }
+
+        const fbArea = document.getElementById('feedback-area');
+        const fbHeader = document.getElementById('fb-header');
+        const fbBody = document.getElementById('fb-body');
+
+        fbArea.style.display = 'block';
+        
+        if (correct) {
+            fbArea.className = "correct";
+            fbHeader.innerText = "✅ Excellent Diagnosis!";
+            fbBody.innerHTML = "You correctly identified the physiology.";
+        } else {
+            fbArea.className = "incorrect";
+            fbHeader.innerText = "❌ Incorrect.";
+            fbBody.innerHTML = "Review the breakdown below.";
+        }
+
+        // Detailed Explanation
+        let details = "<br><hr><strong>Analysis:</strong><br>";
+        if (currentCase.scenario === 2) {
+            details += "This was a <strong>Mixed Disorder</strong>. The Anion Gap was huge, but the pH was normal. The Delta Ratio was > 2, indicating that HCO3 was pushed UP by a metabolic alkalosis (like vomiting) while simultaneously being pushed DOWN by an acid (HAGMA).";
+        } else if (currentCase.scenario === 3) {
+            details += "This was <strong>Hidden HAGMA</strong>. The raw Anion Gap looked normal (~14), but the Albumin was very low (2.0). You must correct the AG! The Corrected AG was > 16.";
+        } else {
+            details += `Primary driver was ${currentCase.type === 'ma' ? 'Metabolic' : 'Respiratory'}.`;
+        }
+        fbBody.innerHTML += details;
+    }
+
+    // --- VISUALIZATION: THE GAMBLEGRAM ---
+    function drawGamblegram(na, cl, hco3, ag) {
+        const c = document.getElementById('gamblegram');
+        const ctx = c.getContext('2d');
+        c.width = c.clientWidth;
+        c.height = c.clientHeight;
+
+        const w = c.width;
+        const h = c.height;
+        const barWidth = w / 4;
+        const scale = h / 160; // Max usually 150-160 mEq
+
+        ctx.clearRect(0, 0, w, h);
+
+        // Cations (Na+) - Left Bar
+        const naH = na * scale;
+        ctx.fillStyle = "#3498db"; // Blue
+        ctx.fillRect(w/3, h - naH, barWidth, naH);
+        ctx.fillStyle = "#fff";
+        ctx.fillText("Na+", w/3 + 10, h - naH + 20);
+
+        // Anions (Cl- + HCO3- + AG) - Right Bar
+        const clH = cl * scale;
+        const hco3H = hco3 * scale;
+        const agH = ag * scale; // The rest
+
+        let currentY = h;
+
+        // Cl
+        ctx.fillStyle = "#e74c3c"; // Red
+        ctx.fillRect(w/3 + barWidth + 5, currentY - clH, barWidth, clH);
+        ctx.fillStyle = "#fff";
+        ctx.fillText("Cl-", w/3 + barWidth + 15, currentY - clH/2);
+        currentY -= clH;
+
+        // HCO3
+        ctx.fillStyle = "#f1c40f"; // Yellow
+        ctx.fillRect(w/3 + barWidth + 5, currentY - hco3H, barWidth, hco3H);
+        ctx.fillStyle = "#000";
+        ctx.fillText("HCO3", w/3 + barWidth + 15, currentY - hco3H/2);
+        currentY -= hco3H;
+
+        // AG
+        ctx.fillStyle = "#95a5a6"; // Grey
+        ctx.fillRect(w/3 + barWidth + 5, currentY - agH, barWidth, agH);
+        ctx.fillStyle = "#fff";
+        ctx.fillText("Gap", w/3 + barWidth + 15, currentY - agH/2);
+    }
+
+    // Init
+    generateCase();
+
+</script>
+
+</body>
+</html>
